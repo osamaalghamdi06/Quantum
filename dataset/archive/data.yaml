@@ -1,0 +1,5 @@
+train: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\archive\image\image
+val: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\archive\image\image
+
+nc: 3
+names: ['helmet', 'shoes', 'vest']
