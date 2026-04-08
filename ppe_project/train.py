@@ -2,53 +2,35 @@ import os
 from ultralytics import YOLO
 
 # ============================================
-# الخطوة 1: تنظيف ملفات التسميات
-# نبقي فقط الفئة 0 (helmet) ونحذف الفئة 1 (no helmet)
+# Phase 2: Fine-Tuning with New Comprehensive Dataset
 # ============================================
 
-print("🧹 جاري تنظيف ملفات التسميات...")
+print("🚀 Starting the unified training session...")
 
-labels_path = r'c:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\archive\labels\labels'
+# Use the previous model to 'link' the past information
+# We use ppe_train3 as the baseline
+base_weights = r'c:\Users\Osama\Desktop\ppe_project\ppe_project\runs\detect\runs\ppe_train3\weights\best.pt'
 
-count_removed = 0
-count_files = 0
+if not os.path.exists(base_weights):
+    print(f"⚠️ Could not find {base_weights}, starting from yolov8n.pt")
+    model = YOLO('yolov8n.pt')
+else:
+    print(f"🔗 Loading past knowledge from: {base_weights}")
+    model = YOLO(base_weights)
 
-for filename in os.listdir(labels_path):
-    if filename.endswith('.txt') and filename != 'classes.txt':
-        filepath = os.path.join(labels_path, filename)
-        with open(filepath, 'r') as f:
-            lines = f.readlines()
-        # نبقي فقط الأسطر التي تبدأ بـ 0 (helmet فقط)
-        clean_lines = [l for l in lines if l.strip().startswith('0 ')]
-        removed = len(lines) - len(clean_lines)
-        count_removed += removed
-        count_files += 1
-        with open(filepath, 'w') as f:
-            f.writelines(clean_lines)
-
-print(f"✅ تم تنظيف {count_files} ملف، وحُذفت {count_removed} تسمية خاطئة (no helmet)")
-print()
-
-# ============================================
-# الخطوة 2: Fine-Tuning على الصور الجديدة
-# ============================================
-
-print("🚀 بدء التدريب على الصور الجديدة...")
-
-model = YOLO(r'c:\Users\Osama\Desktop\ppe_project\ppe_project\runs\detect\runs\ppe_train_new_vest2\weights\best.pt')
-
+# Start Fine-tuning
+# We point to the NEW data.yaml which has correctly mapped paths
 model.train(
-    data=r'c:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\archive\data.yaml',
-    epochs=20,
-    imgsz=640,
-    batch=8,
-    lr0=0.0001,     # سرعة تعلم بطيئة = لا ينسى السترة والحذاء
-    lrf=0.01,
-    freeze=10,      # تجميد الطبقات العميقة = الذاكرة القديمة محمية
-    project='runs',
-    name='ppe_finetuned_helmet',
-    patience=10,
+    data=r'c:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\data.yaml',
+    epochs=100,           # Sufficient epochs for deep learning
+    imgsz=640,            # Standard image size
+    batch=16,             # Optimized batch size
+    patience=20,          # Stop early if no improvement
+    project='runs/detect',
+    name='ppe_combined_v1',
+    exist_ok=True
 )
 
-print("\n✅ انتهى التدريب! المودل الجديد في:")
-print("runs/detect/runs/ppe_finetuned_helmet/weights/best.pt")
+print("\n✅ Training sequence finished!")
+print("The updated model is located at:")
+print("runs/detect/ppe_combined_v1/weights/best.pt")

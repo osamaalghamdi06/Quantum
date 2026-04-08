@@ -1,6 +1,6 @@
 train: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\train\train\train\images
-val: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\train\train\train\images
-test: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\train\train\train\images
+val: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\valid\valid\images
+test: C:\Users\Osama\Desktop\ppe_project\ppe_project\dataset\valid\valid\images
 
 nc: 3
 names: ['helmet', 'shoes', 'vest']

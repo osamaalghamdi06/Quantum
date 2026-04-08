@@ -71,18 +71,14 @@ if 'focus_id' not in st.session_state: st.session_state.focus_id = None
 
 # 1. لوحة التحكم الأفقية في الأعلى
 st.markdown("<div class='horizontal-ctrl'>", unsafe_allow_html=True)
-col_btns = st.columns([1.5, 1, 1, 1, 1, 2])
+col_btns = st.columns([1.5, 1, 1, 1, 2])
 with col_btns[0]:
     if st.button("▶ ACTIVATE SCANNER", use_container_width=True): st.session_state.active = True
 with col_btns[1]:
     if st.button("⏹ STANDBY", use_container_width=True): st.session_state.active = False
 with col_btns[2]:
-    if st.button("GRID VIEW", use_container_width=True): st.session_state.focus_id = None
-with col_btns[3]:
     if st.button("CAM 01", use_container_width=True): st.session_state.focus_id = 0
-with col_btns[4]:
-    if st.button("CAM 02", use_container_width=True): st.session_state.focus_id = 1
-with col_btns[5]:
+with col_btns[3]:
     st.markdown(f"<p style='color:#64748b; font-size:12px; margin-top:8px;'>LAST SYNC: {datetime.now().strftime('%H:%M:%S')}</p>", unsafe_allow_html=True)
 st.markdown("</div>", unsafe_allow_html=True)
 
@@ -90,12 +86,50 @@ st.markdown("</div>", unsafe_allow_html=True)
 display_area = st.empty()
 footer_area = st.empty()
 
+# إعدادات الكاميرات المتقدمة في الشريط الجانبي
+with st.sidebar:
+    st.markdown("### 🖥️ CAMERA MONITORING CENTER")
+    
+    # ميزة ماسح الكاميرات
+    if st.button("🔍 SCAN AVAILABLE CAMERAS"):
+        st.write("Checking indices 0-8...")
+        available = []
+        for i in range(8):
+            test_cap = cv2.VideoCapture(i, cv2.CAP_DSHOW)
+            if test_cap.isOpened():
+                ret, img = test_cap.read()
+                if ret:
+                    available.append(i)
+                    st.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption=f"CAMERA INDEX: {i}", width=150)
+                test_cap.release()
+        if not available: st.warning("No cameras detected.")
+        else: st.success(f"Cameras found at: {available}")
+
+    st.markdown("---")
+    st.write("📷 SELECT CAMERA SOURCE:")
+    cam_type = st.radio("Choose Source:", ["Laptop (Integrated)", "USB (External)"], index=1)
+    
+    if cam_type == "USB (External)":
+        c_usb = st.number_input("USB Camera Index", min_value=0, max_value=10, value=1, step=1)
+    else:
+        c_usb = 0 # Laptop is always 0
+    
+    st.markdown("---")
+    st.caption("Note: Index 0 is typically the built-in webcam. External cameras are usually 1, 2, or 3.")
+
 if st.session_state.active:
     caps = []
-    for i in range(2):
-        c = cv2.VideoCapture(i, cv2.CAP_DSHOW)
-        if c.isOpened(): caps.append(c)
-        else: c.release()
+    # محاولة فتح الكاميرا المختارة
+    source_label = "Laptop (Integrated)" if c_usb == 0 and cam_type == "Laptop (Integrated)" else f"USB (External) Index {c_usb}"
+    st.sidebar.info(f"🔄 Initializing: {source_label}")
+    
+    c = cv2.VideoCapture(c_usb, cv2.CAP_DSHOW)
+    if c.isOpened(): 
+        caps.append(c)
+        st.sidebar.success(f"✅ Active: {source_label}")
+    else:
+        st.sidebar.error(f"❌ Failed to open: {source_label}")
+        c.release()
 
     if not caps:
         st.error("No Video Sources Found.")
@@ -130,8 +164,8 @@ if st.session_state.active:
                     match = [it for it in combined if is_inside(bb, it["b"])]
                     tn, tc = {it["n"] for it in match}, {it["c"] for it in match}
                     s = 0
-                    if (2 in tc) or bool(tn & V_NAMES): s += 50
-                    if (0 in tc) or bool(tn & H_NAMES): s += 30
+                    if (0 in tc) or bool(tn & H_NAMES): s += 50
+                    if (2 in tc) or bool(tn & V_NAMES): s += 30
                     if (1 in tc) or bool(tn & S_NAMES): s += 20
                     scores.append(s)
                     clr = (0,255,0) if s==100 else (255,150,0) if s>55 else (0,255,255) if s==50 else (0,165,255) if s==30 else (0,0,255)
@@ -142,24 +176,42 @@ if st.session_state.active:
                 if 0 in scores: danger_ids.append(index)
                 raw_data.append({"img":cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), "avg":avg, "count":len(scores), "d": (0 in scores)})
 
-            # 2. عرض الكاميرات (تحت الـ Control Panel مباشرة)
-            foc = st.session_state.focus_id if st.session_state.focus_id is not None else (danger_ids[0] if (len(danger_ids)>0 and len(danger_ids)<len(raw_data)) else None)
-            
+            # 2. عرض الكاميرا والمؤشرات
             with display_area.container():
-                if foc is not None and foc < len(raw_data):
-                    d = raw_data[foc]
-                    st.markdown(f"<div class='cam-header-strip'><span class='cam-name-tag'>FOCUS: CH 0{foc+1}</span><span class='cam-stat-tag'>PEOPLE: {d['count']} | SCORE: {int(d['avg'])}%</span></div>", unsafe_allow_html=True)
-                    st.image(d['img'], use_container_width=True)
-                else:
-                    cols = st.columns(2)
-                    for j, d in enumerate(raw_data):
-                        with cols[j%2]:
-                            st.markdown(f"<div class='cam-header-strip'><span class='cam-name-tag'>CHANNEL 0{j+1}</span><span class='cam-stat-tag'>W: {d['count']} | S: {int(d['avg'])}%</span></div>", unsafe_allow_html=True)
-                            st.image(d['img'], use_container_width=True)
+                main_cols = st.columns([1, 2.5])
+                
+                if raw_data:
+                    d = raw_data[0]
+                    
+                    with main_cols[0]:
+                        st.markdown("### 📊 Live Analytics")
+                        st.markdown(f"""
+                        <div style='background: #0a111a; padding: 20px; border-left: 3px solid #00C9FF; border-radius: 4px;'>
+                            <h4 style='color: #64748b; margin: 0;'>CURRENT SAFETY</h4>
+                            <div style='font-size: 2.5rem; color: #92FE9D; font-family: Orbitron;'>{int(d['avg'])}%</div>
+                            <hr style='border: 0; border-top: 1px solid #1e3a5f; margin: 15px 0;'>
+                            <h4 style='color: #64748b; margin: 0;'>WORKERS IN FRAME</h4>
+                            <div style='font-size: 2.5rem; color: #00C9FF; font-family: Orbitron;'>{d['count']}</div>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        
+                        if d['d']:
+                            st.error("⚠ CRITICAL PPE BREACH")
+                    
+                    with main_cols[1]:
+                        # الشريط المعلوماتي فوق الكاميرا - عدد الأشخاص على اليمين
+                        st.markdown(f"""
+                        <div class='cam-header-strip'>
+                            <span class='cam-name-tag'>LIVE MONITOR: USB CAM</span>
+                            <span class='cam-stat-tag' style='margin-left: auto;'>WORKERS DETECTED: {d['count']}</span>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        st.image(d['img'], use_container_width=True)
 
             # 3. الشريط الإحصائي السفلي (Footer)
-            gl_avg = sum(d['avg'] for d in raw_data)/len(raw_data) if raw_data else 0
-            gl_cnt = sum(d['count'] for d in raw_data)
+            gl_avg = raw_data[0]['avg'] if raw_data else 100
+            gl_cnt = raw_data[0]['count'] if raw_data else 0
+            
             footer_area.markdown(f"""
             <div class="footer-analytics">
                 <div class="global-metric">
